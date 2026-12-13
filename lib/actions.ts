@@ -6,6 +6,7 @@ import { ForgeScript, resolveScriptHash } from "@meshsdk/core";
 import { projectHash, readDb, sha256, taskHash, updateDb, type DB } from "./db";
 import { accessibleParts } from "./access";
 import { HttpError, pkhOf, type Session } from "./server";
+import { submitTx, verifySignedTx } from "./verifyTx";
 import {
   APP_TAG,
   partUnit,
@@ -18,7 +19,8 @@ import {
 export interface ActionInput {
   action: "createProject" | "grant" | "revoke" | "createTasks" | "claim" | "complete" | "confirm";
   step: "prepare" | "commit";
-  txHash?: string;
+  /** commit: the signed transaction (CBOR hex). The server checks it and submits it. */
+  signedTx?: string;
   draft?: Record<string, unknown>;
   // inputs
   name?: string;
@@ -77,9 +79,24 @@ function requireCoordinator(p: Project, s: Session) {
   if (s.pkh !== p.coordinatorPkh) throw new HttpError(403, "Only the project coordinator can do this.");
 }
 
-function requireTxHash(h?: string): string {
-  if (!h || !/^[0-9a-f]{64}$/.test(h)) throw new HttpError(400, "Missing or invalid txHash.");
-  return h;
+/**
+ * Commit step: check the signed tx carries exactly the prepared metadata and is signed by
+ * the logged-in wallet, submit it to Cardano, and remember when (the audit flags txs that
+ * never confirm). Only then is the database updated.
+ */
+async function verifyAndSubmit(
+  input: ActionInput,
+  s: Session,
+  metadata: ChainEvent | ChainEvent[],
+  deliveries?: { unit: string; recipient: string }[],
+): Promise<string> {
+  const expectedHash = verifySignedTx(input.signedTx, { metadata, signerPkh: s.pkh, deliveries });
+  const txHash = await submitTx(input.signedTx!);
+  if (txHash !== expectedHash) throw new HttpError(500, "Submitted tx hash mismatch.");
+  updateDb((d) => {
+    d.submittedAt = { ...(d.submittedAt ?? {}), [txHash]: new Date().toISOString() };
+  });
+  return txHash;
 }
 
 function clean(s: unknown, max: number, label: string): string {
@@ -131,7 +148,7 @@ function checkDraftTasks(p: Pick<Project, "id" | "parts">, tasks: unknown, db: D
 
 const createdEvent = (t: Task) => ev({ ev: "created", p: t.projectId, part: t.partId, t: t.id, h: taskHash(t) });
 
-export async function runAction(input: ActionInput, s: Session): Promise<Prepared | { ok: true }> {
+export async function runAction(input: ActionInput, s: Session): Promise<Prepared | { ok: true; txHash: string }> {
   const db = readDb();
   const commit = input.step === "commit";
 
@@ -175,12 +192,12 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
       const metadata = [ev({ ev: "project", p: draft.id, c: s.pkh, pol: draft.policyId, h: projectHash(draft) }), ...tasks.map(createdEvent)];
       if (!commit)
         return { metadata, draft: { ...draft, tasks } as unknown as Record<string, unknown>, tx: { kind: "plain" } };
-      const txHash = requireTxHash(input.txHash);
+      const txHash = await verifyAndSubmit(input, s, metadata);
       updateDb((d) => {
         d.projects.push({ ...draft, txHash });
         d.tasks.push(...tasks.map((t) => ({ ...t, txs: { created: txHash } })));
       });
-      return { ok: true };
+      return { ok: true, txHash };
     }
 
     case "grant": {
@@ -215,7 +232,12 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
           draft: {},
           tx: { kind: "mint", mints: grants.map((g) => ({ unit: g.unit, tokenNameHex: g.unit.slice(56), recipient: g.memberAddress })) },
         };
-      const txHash = requireTxHash(input.txHash);
+      const txHash = await verifyAndSubmit(
+        input,
+        s,
+        metadata,
+        grants.map((g) => ({ unit: g.unit, recipient: g.memberAddress })),
+      );
       updateDb((d) =>
         d.grants.push(
           ...grants.map((g) => ({
@@ -229,7 +251,7 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
           })),
         ),
       );
-      return { ok: true };
+      return { ok: true, txHash };
     }
 
     case "revoke": {
@@ -241,12 +263,12 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
       if (!g) throw new HttpError(404, "No active grant to revoke.");
       const metadata = ev({ ev: "revoked", p: p.id, part: g.partId, m: g.memberPkh });
       if (!commit) return { metadata, draft: {}, tx: { kind: "plain" } };
-      const txHash = requireTxHash(input.txHash);
+      const txHash = await verifyAndSubmit(input, s, metadata);
       updateDb((d) => {
         const gg = d.grants.find((x) => x.projectId === p.id && x.partId === g.partId && x.memberPkh === g.memberPkh && x.active);
         if (gg) Object.assign(gg, { active: false, revokeTxHash: txHash });
       });
-      return { ok: true };
+      return { ok: true, txHash };
     }
 
     case "createTasks": {
@@ -256,9 +278,9 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
       if (tasks.length === 0) throw new HttpError(400, "Add at least one task with a title.");
       const metadata = tasks.map(createdEvent);
       if (!commit) return { metadata, draft: { tasks } as unknown as Record<string, unknown>, tx: { kind: "plain" } };
-      const txHash = requireTxHash(input.txHash);
+      const txHash = await verifyAndSubmit(input, s, metadata);
       updateDb((d) => d.tasks.push(...tasks.map((t) => ({ ...t, txs: { created: txHash } }))));
-      return { ok: true };
+      return { ok: true, txHash };
     }
 
     case "claim":
@@ -298,7 +320,7 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
       const tx: Prepared["tx"] = input.action === "confirm" ? { kind: "plain" } : { kind: "withToken", unit };
       if (!commit) return { metadata, draft: {}, tx };
 
-      const txHash = requireTxHash(input.txHash);
+      const txHash = await verifyAndSubmit(input, s, metadata);
       updateDb((d) => {
         const tt = getTask(d, t.id);
         tt.status = input.action === "claim" ? "claimed" : input.action === "complete" ? "completed" : "confirmed";
@@ -306,7 +328,7 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
         if (deliverable) tt.deliverable = deliverable;
         tt.txs[name] = txHash;
       });
-      return { ok: true };
+      return { ok: true, txHash };
     }
 
     default:

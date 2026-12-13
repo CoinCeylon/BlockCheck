@@ -184,13 +184,26 @@ export async function auditProject(projectId: string): Promise<AuditReport> {
   const ids = new Set([...chainTasks.keys(), ...dbTasks.map((t) => t.id)]);
   const onChain = new Set(details.map((d) => d.tx_hash));
   const pendingTxs: string[] = [];
+  // A tx not on-chain counts as "pending" only if the server submitted it in the last 10 minutes.
+  // Anything older, or never submitted by the server, is a recorded event the chain doesn't have.
+  const PENDING_MS = 10 * 60_000;
+  const isPending = (h: string) => {
+    const at = db.submittedAt?.[h];
+    return !!at && Date.now() - Date.parse(at) < PENDING_MS;
+  };
 
   for (const id of ids) {
     const c = chainTasks.get(id);
     const t = dbTasks.find((x) => x.id === id);
     const problems: string[] = [];
-    const pending = t ? Object.values(t.txs).filter((h) => h && !onChain.has(h)) : [];
-    pendingTxs.push(...(pending as string[]));
+    const missing = t ? (Object.values(t.txs).filter((h) => h && !onChain.has(h)) as string[]) : [];
+    const pending = missing.filter(isPending);
+    const neverConfirmed = missing.filter((h) => !isPending(h));
+    pendingTxs.push(...pending);
+    if (neverConfirmed.length)
+      problems.push(
+        `The database cites ${neverConfirmed.length} transaction(s) that never reached the chain (e.g. ${neverConfirmed[0].slice(0, 10)}…).`,
+      );
 
     let contentOk: boolean | null = null;
     let deliverableOk: boolean | null = null;
@@ -214,7 +227,7 @@ export async function auditProject(projectId: string): Promise<AuditReport> {
     }
     const chainStatus = c?.status ?? "missing";
     const dbStatus = t?.status ?? "missing";
-    const statusOk = chainStatus === dbStatus || pending.length > 0;
+    const statusOk = (chainStatus === dbStatus || pending.length > 0) && neverConfirmed.length === 0;
     if (!statusOk) problems.push(`Database says "${dbStatus}" but the chain says "${chainStatus}".`);
     tasks.push({
       taskId: id,

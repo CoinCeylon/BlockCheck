@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { connect, installedWallets, signIn, submitEvent, type Login, type TxPlan } from "../lib/wallet";
+import { connect, installedWallets, signIn, signEvent, type Login, type TxPlan } from "../lib/wallet";
 import { EXPLORER_TX, partTokenName, type ChainEvent, type Grant, type Project, type Task, type TaskStatus } from "../lib/shared";
 import type { AuditReport } from "../lib/audit";
 
@@ -123,12 +123,13 @@ export default function App() {
       setBusy(`${label}: checking permissions…`);
       const prep = await api<{ metadata: ChainEvent; draft: Record<string, unknown>; tx: TxPlan }>("/api/action", { ...input, step: "prepare" });
       setBusy(`${label}: approve the transaction in your wallet…`);
-      const txHash = await submitEvent(prep.metadata, prep.tx, async (addresses) => {
+      const { signedTx, markSpent } = await signEvent(prep.metadata, prep.tx, async (addresses) => {
         const { live } = await api<{ live: string[] }>("/api/utxos", { addresses });
         return new Set(live);
       });
-      setBusy(`${label}: recording…`);
-      await api("/api/action", { ...input, step: "commit", draft: prep.draft, txHash });
+      setBusy(`${label}: verifying and submitting to Cardano…`);
+      const { txHash } = await api<{ txHash: string }>("/api/action", { ...input, step: "commit", draft: prep.draft, signedTx });
+      markSpent();
       setLastTx(txHash);
       await Promise.all([loadProjects(), loadBoard()]);
       return prep.draft;
@@ -478,10 +479,17 @@ function AccessView({
       >
         <h4>Grant access — one token per member per part, all in one transaction</h4>
         <div className="rows">
+          <div className="grantrow head">
+            <span>Name</span>
+            <span>Wallet address</span>
+            <span>Parts (one access token each)</span>
+            <span />
+          </div>
           {rows.map((r, i) => (
-            <div key={i} className="row">
+            <div key={i} className="grantrow">
               <input className="name" placeholder="Name (off-chain)" value={r.memberName} onChange={(e) => update(i, { memberName: e.target.value })} />
-              <input className="grow mono" placeholder="Member wallet address (addr_test1…)" value={r.memberAddress} onChange={(e) => update(i, { memberAddress: e.target.value })} />
+              <input className="mono" placeholder="Member wallet address (addr_test1…)" value={r.memberAddress} onChange={(e) => update(i, { memberAddress: e.target.value })} />
+              <div className="parts">
               {project.parts.map((p) => (
                 <label key={p.id} className="check" title={p.name}>
                   <input
@@ -492,6 +500,7 @@ function AccessView({
                   {p.id}: {p.name}
                 </label>
               ))}
+              </div>
               <button type="button" className="ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}>×</button>
             </div>
           ))}
@@ -511,7 +520,7 @@ function AccessView({
         </thead>
         <tbody>
           {board.grants.map((g) => (
-            <tr key={g.txHash}>
+            <tr key={`${g.txHash}:${g.partId}:${g.memberPkh}`}>
               <td>
                 {editing?.pkh === g.memberPkh ? (
                   <form

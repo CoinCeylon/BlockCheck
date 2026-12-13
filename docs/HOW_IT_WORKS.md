@@ -15,8 +15,14 @@ Read this once, top to bottom. It's enough to explain any part of the app to a j
 2. `lib/actions.ts` checks the rules (task is open, you aren't the coordinator, you hold the Part token via `lib/access.ts`) and returns:
    - `metadata`: the JSON to write on-chain
    - `tx.kind = "withToken"`: "include your part token in the tx"
-3. `lib/wallet.ts` → `submitEvent()` builds the transaction with Mesh's `MeshTxBuilder`. It sends the token back to yourself, which proves you held it, and attaches the metadata. The wallet pops up, you sign, and it's submitted.
-4. `act()` sends `step:"commit"` with the tx hash. The server re-checks and saves it in `data/db.json`.
+3. `lib/wallet.ts` → `signEvent()` builds the transaction with Mesh's `MeshTxBuilder`. It sends the token back to yourself, which proves you held it, and attaches the metadata. The wallet pops up and you sign. **The browser does not submit it.**
+4. `act()` sends `step:"commit"` with the **signed transaction**. `lib/verifyTx.ts` on the server:
+   - re-checks the rules (for example, that the task is still open);
+   - checks the transaction's metadata is **exactly** what the server prepared;
+   - checks it is **signed by the logged-in wallet**;
+   - for mints, checks each access token really goes to the member.
+
+   Only then does the server submit the transaction to Cardano (via Blockfrost) and save it in `data/db.json`. So nobody can mark a task done with a made-up transaction hash, or with a transaction that says something else.
 
 ## The audit (`lib/audit.ts`), our main "why blockchain" answer
 1. Fetch every transaction with metadata label `6729` from Blockfrost and keep this project's events.
@@ -30,6 +36,7 @@ Read this once, top to bottom. It's enough to explain any part of the app to a j
    - Task hash mismatch (title, description, part) → **TAMPERED**.
    - Deliverable: `completed` events carry `d` = SHA-256 of the deliverable note. If the database's deliverable doesn't match → **TAMPERED**.
    - Project name and parts: the `project` event carries `h` = SHA-256 of the project id, name and parts. A renamed project or part → **TAMPERED**. Projects created before this check show "not anchored".
+   - A transaction hash in the database that isn't on-chain is "pending" for 10 minutes after the server submitted it. After that, or if the server never submitted it, it is flagged as **never reached the chain**.
    - Member names are deliberately **not** anchored. They're personal data, kept off-chain and editable.
    - Status mismatch, a task missing from the chain, or a task deleted from the database are flagged too.
 
@@ -42,6 +49,7 @@ Read this once, top to bottom. It's enough to explain any part of the app to a j
 | `lib/access.ts` | Server: who can see which part (grant + token on-chain) |
 | `lib/audit.ts` | Server: rebuild history from chain, verify, compare to DB |
 | `lib/server.ts` | Server: login check, Blockfrost calls |
+| `lib/verifyTx.ts` | Server: inspect a signed tx (metadata, signer, token delivery) and submit it |
 | `lib/db.ts` | JSON-file database + task hashing |
 | `app/api/**` | HTTP routes |
 | `components/App.tsx` | The whole UI |

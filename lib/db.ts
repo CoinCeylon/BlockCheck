@@ -10,6 +10,8 @@ export interface DB {
   projects: Project[];
   tasks: Task[];
   grants: Grant[];
+  /** When the server submitted each tx (hash -> ISO time). Used to flag txs that never confirm. */
+  submittedAt?: Record<string, string>;
 }
 
 const FILE = path.join(process.cwd(), "data", "db.json");

@@ -39,7 +39,7 @@ export interface TxPlan {
 }
 
 /**
- * Build, sign and submit one TaskChain transaction. Returns the tx hash.
+ * Build and sign one TaskChain transaction. The server verifies and submits it.
  * - plain:     metadata only (sends 1 ADA back to yourself so the tx has an output)
  * - mint:      coordinator mints part-access tokens (one per member/part) in a single tx
  * - withToken: member spends their part token and sends it straight back to themselves,
@@ -53,11 +53,11 @@ const ref = (u: { input: { txHash: string; outputIndex: number } }) => `${u.inpu
 /**
  * @param liveRefs asks the server which UTxOs of these addresses are unspent on-chain right now.
  */
-export async function submitEvent(
+export async function signEvent(
   metadata: ChainEvent | ChainEvent[],
   plan: TxPlan,
   liveRefs?: (addresses: string[]) => Promise<Set<string>>,
-): Promise<string> {
+): Promise<{ signedTx: string; markSpent: () => void }> {
   if (!wallet) throw new Error("Connect a wallet first.");
   const address = await wallet.getChangeAddress();
   let utxos = await wallet.getUtxos();
@@ -114,8 +114,8 @@ export async function submitEvent(
     .selectUtxosFrom(utxos)
     .complete();
 
-  const signed = await wallet.signTx(unsigned, true);
-  const hash = await wallet.submitTx(signed);
-  for (const i of tx.meshTxBuilderBody.inputs) recentlySpent.set(`${i.txIn.txHash}#${i.txIn.txIndex}`, Date.now());
-  return hash;
+  const signedTx = await wallet.signTx(unsigned, true);
+  // The server checks and submits it; once it has, these UTxOs count as spent.
+  const spent = tx.meshTxBuilderBody.inputs.map((i) => `${i.txIn.txHash}#${i.txIn.txIndex}`);
+  return { signedTx, markSpent: () => spent.forEach((k) => recentlySpent.set(k, Date.now())) };
 }
