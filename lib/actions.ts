@@ -17,7 +17,9 @@ import {
 } from "./shared";
 
 export interface ActionInput {
-  action: "createProject" | "grant" | "revoke" | "createTasks" | "claim" | "complete" | "confirm";
+  action: "createProject" | "grant" | "revoke" | "createTasks" | "claim" | "complete" | "confirm" | "reject" | "reopen" | "unclaim";
+  /** reject: optional reason shown to the member (hashed on-chain). */
+  reason?: string;
   step: "prepare" | "commit";
   /** commit: the signed transaction (CBOR hex). The server checks it and submits it. */
   signedTx?: string;
@@ -285,29 +287,54 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
 
     case "claim":
     case "complete":
-    case "confirm": {
+    case "confirm":
+    case "reject":
+    case "reopen":
+    case "unclaim": {
       const t = getTask(db, input.taskId);
       const p = getProject(db, t.projectId);
       const unit = partUnit(p.policyId, p.id, t.partId);
       let deliverable = "";
+      let reason = "";
 
-      if (input.action === "claim") {
-        if (t.status !== "open") throw new HttpError(409, "Task is not open.");
-        if (s.pkh === p.coordinatorPkh) throw new HttpError(403, "Coordinators confirm work; members claim it.");
-        const parts = await accessibleParts(p, db, s);
-        if (!parts.includes(t.partId)) throw new HttpError(403, "You do not hold the access token for this part.");
-      } else if (input.action === "complete") {
-        if (t.status !== "claimed") throw new HttpError(409, "Task is not claimed.");
-        if (t.claimedBy !== s.pkh) throw new HttpError(403, "Only the member who claimed this task can complete it.");
-        deliverable = typeof input.deliverable === "string" ? input.deliverable.trim().slice(0, 500) : "";
-        const parts = await accessibleParts(p, db, s);
-        if (!parts.includes(t.partId)) throw new HttpError(403, "Your access to this part was revoked.");
-      } else {
-        requireCoordinator(p, s);
-        if (t.status !== "completed") throw new HttpError(409, "Task is not completed yet.");
+      switch (input.action) {
+        case "claim": {
+          if (t.status !== "open") throw new HttpError(409, "Task is not open.");
+          if (s.pkh === p.coordinatorPkh) throw new HttpError(403, "Coordinators confirm work; members claim it.");
+          const parts = await accessibleParts(p, db, s);
+          if (!parts.includes(t.partId)) throw new HttpError(403, "You do not hold the access token for this part.");
+          break;
+        }
+        case "complete": {
+          if (t.status !== "claimed") throw new HttpError(409, "Task is not claimed.");
+          if (t.claimedBy !== s.pkh) throw new HttpError(403, "Only the member who claimed this task can complete it.");
+          deliverable = typeof input.deliverable === "string" ? input.deliverable.trim().slice(0, 500) : "";
+          const parts = await accessibleParts(p, db, s);
+          if (!parts.includes(t.partId)) throw new HttpError(403, "Your access to this part was revoked.");
+          break;
+        }
+        case "confirm":
+          requireCoordinator(p, s);
+          if (t.status !== "completed") throw new HttpError(409, "Task is not completed yet.");
+          break;
+        case "reject":
+          requireCoordinator(p, s);
+          if (t.status !== "completed") throw new HttpError(409, "Only completed work can be sent back.");
+          reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 300) : "";
+          break;
+        case "reopen":
+          requireCoordinator(p, s);
+          if (t.status !== "claimed" && t.status !== "completed") throw new HttpError(409, "Only claimed or completed tasks can be reopened.");
+          break;
+        case "unclaim":
+          if (t.status !== "claimed") throw new HttpError(409, "Task is not claimed.");
+          if (t.claimedBy !== s.pkh) throw new HttpError(403, "Only the member who claimed this task can give it up.");
+          break;
       }
 
-      const name = input.action === "claim" ? "claimed" : input.action === "complete" ? "completed" : "confirmed";
+      const name = (
+        { claim: "claimed", complete: "completed", confirm: "confirmed", reject: "rejected", reopen: "reopened", unclaim: "unclaimed" } as const
+      )[input.action];
       const metadata = ev({
         ev: name,
         p: p.id,
@@ -315,17 +342,44 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
         t: t.id,
         h: taskHash(t),
         ...(deliverable ? { d: sha256(deliverable) } : {}),
+        ...(reason ? { r: sha256(reason) } : {}),
       });
-      // Members spend and return their part token in the same tx: on-chain proof they held it.
-      const tx: Prepared["tx"] = input.action === "confirm" ? { kind: "plain" } : { kind: "withToken", unit };
+      // Members spend and return their part token when doing work (claim/complete): on-chain proof
+      // they held access. Giving a task up needs no proof of access, so a revoked member can still do it.
+      const tx: Prepared["tx"] =
+        input.action === "claim" || input.action === "complete" ? { kind: "withToken", unit } : { kind: "plain" };
       if (!commit) return { metadata, draft: {}, tx };
 
       const txHash = await verifyAndSubmit(input, s, metadata);
       updateDb((d) => {
         const tt = getTask(d, t.id);
-        tt.status = input.action === "claim" ? "claimed" : input.action === "complete" ? "completed" : "confirmed";
-        if (input.action === "claim") tt.claimedBy = s.pkh;
-        if (deliverable) tt.deliverable = deliverable;
+        switch (input.action) {
+          case "claim":
+            tt.status = "claimed";
+            tt.claimedBy = s.pkh;
+            break;
+          case "complete":
+            tt.status = "completed";
+            if (deliverable) tt.deliverable = deliverable;
+            else delete tt.deliverable;
+            delete tt.rejectReason;
+            break;
+          case "confirm":
+            tt.status = "confirmed";
+            break;
+          case "reject":
+            tt.status = "claimed";
+            delete tt.deliverable;
+            tt.rejectReason = reason; // "" = sent back without a reason (still shows the "sent back" note)
+            break;
+          case "reopen":
+          case "unclaim":
+            tt.status = "open";
+            delete tt.claimedBy;
+            delete tt.deliverable;
+            delete tt.rejectReason;
+            break;
+        }
         tt.txs[name] = txHash;
       });
       return { ok: true, txHash };

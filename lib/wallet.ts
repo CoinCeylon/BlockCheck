@@ -76,6 +76,10 @@ export async function signEvent(
   }
   if (utxos.length === 0)
     throw new Error("Your wallet's funds are still tied up in a transaction that is confirming. Wait about a minute and try again.");
+  if (plan.kind === "withToken" && !utxos.some((u) => u.output.amount.some((a) => a.unit === plan.unit && a.quantity !== "0")))
+    throw new Error(
+      "Your access token for this part is still moving in your previous transaction. Wait about 30–60 seconds for it to confirm, then try again. (Nothing was recorded.)",
+    );
 
   const tx = new MeshTxBuilder({ network: "preprod", evaluator: null });
 

@@ -13,7 +13,10 @@ export type EventType =
   | "created" // coordinator creates a task (hash anchors its content)
   | "claimed" // member with the part token claims a task
   | "completed" // the claimer marks it complete
-  | "confirmed"; // coordinator confirms completion
+  | "confirmed" // coordinator confirms completion
+  | "rejected" // coordinator sends completed work back (completed -> claimed)
+  | "reopened" // coordinator frees a task (claimed/completed -> open)
+  | "unclaimed"; // the claimer gives the task up (claimed -> open)
 
 /**
  * What goes on-chain. Cardano metadata strings must be <= 64 bytes, so we keep
@@ -28,6 +31,7 @@ export interface ChainEvent {
   t?: string; // task id
   h?: string; // sha256 of the task record, or of the project name + parts for "project" (64 hex chars)
   d?: string; // sha256 of the deliverable (completed only)
+  r?: string; // sha256 of the rejection reason (rejected only)
   m?: string; // member payment key hash (granted / revoked)
   c?: string; // coordinator payment key hash (project)
   pol?: string; // token policy id (project)
@@ -60,6 +64,9 @@ export interface Task {
   status: TaskStatus;
   claimedBy?: string; // payment key hash
   deliverable?: string;
+  /** Why the coordinator sent the work back (shown until the task is completed again). */
+  rejectReason?: string;
+  /** Latest tx for each event type. */
   txs: Partial<Record<EventType, string>>;
   createdAt: string;
 }

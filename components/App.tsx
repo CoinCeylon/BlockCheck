@@ -426,26 +426,69 @@ function BoardView({ board, busy, act }: { board: Board; busy: boolean; act: Act
 function TaskCard({ t, board, busy, act }: { t: Task; board: Board; busy: boolean; act: Act }) {
   const { role, me } = board;
   const [deliverable, setDeliverable] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const mine = t.status === "claimed" && t.claimedBy === me;
+  const run = (action: string, label: string, extra: Record<string, unknown> = {}) => act({ action, taskId: t.id, ...extra }, label);
   return (
     <div className="task">
       <div className="ttitle">{t.title}</div>
       {t.description && <div className="tdesc">{t.description}</div>}
       {t.claimedBy && <div className="small">claimed by {t.claimedBy === me ? <b>you</b> : board.names[t.claimedBy] ? <b>{board.names[t.claimedBy]}</b> : <span className="mono">{short(t.claimedBy, 4)}</span>}</div>}
       {t.deliverable && <div className="small">deliverable: {t.deliverable}</div>}
-      <div className="txs">
-        {(["created", "claimed", "completed", "confirmed"] as const).map((k) => t.txs[k] && <TxLink key={k} hash={t.txs[k]} label={k} />)}
-      </div>
-      {role === "member" && t.status === "open" && (
-        <button disabled={busy} onClick={() => act({ action: "claim", taskId: t.id }, "Claim")}>Claim</button>
+      {t.status === "claimed" && t.txs.rejected && t.rejectReason !== undefined && (
+        <div className="sentback">↩ Sent back{t.rejectReason ? `: ${t.rejectReason}` : ""}</div>
       )}
-      {t.status === "claimed" && t.claimedBy === me && (
+      <div className="txs">
+        {(["created", "claimed", "completed", "rejected", "reopened", "unclaimed", "confirmed"] as const).map(
+          (k) => t.txs[k] && <TxLink key={k} hash={t.txs[k]} label={k} />,
+        )}
+      </div>
+
+      {role === "member" && t.status === "open" && <button disabled={busy} onClick={() => run("claim", "Claim")}>Claim</button>}
+
+      {mine && (
         <div className="complete">
           <input placeholder="Deliverable link / note" value={deliverable} onChange={(e) => setDeliverable(e.target.value)} />
-          <button disabled={busy} onClick={() => act({ action: "complete", taskId: t.id, deliverable }, "Complete")}>Mark complete</button>
+          <div className="btns">
+            <button disabled={busy} onClick={() => run("complete", "Complete", { deliverable })}>Mark complete</button>
+            <button className="ghost" disabled={busy} title="Give the task up so someone else can claim it" onClick={() => run("unclaim", "Unclaim")}>
+              Unclaim
+            </button>
+          </div>
         </div>
       )}
-      {role === "coordinator" && t.status === "completed" && (
-        <button disabled={busy} onClick={() => act({ action: "confirm", taskId: t.id }, "Confirm")}>Confirm ✓</button>
+
+      {role === "coordinator" && t.status === "completed" && !rejecting && (
+        <div className="btns">
+          <button disabled={busy} onClick={() => run("confirm", "Confirm")}>Confirm ✓</button>
+          <button className="ghost" disabled={busy} title="Send the work back to the same member" onClick={() => setRejecting(true)}>Reject ↩</button>
+        </div>
+      )}
+      {role === "coordinator" && rejecting && (
+        <div className="complete">
+          <input autoFocus placeholder="What needs fixing? (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <div className="btns">
+            <button
+              className="danger"
+              disabled={busy}
+              onClick={async () => {
+                if (await run("reject", "Reject", { reason })) {
+                  setRejecting(false);
+                  setReason("");
+                }
+              }}
+            >
+              Send back
+            </button>
+            <button className="ghost" onClick={() => setRejecting(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {role === "coordinator" && (t.status === "claimed" || t.status === "completed") && !rejecting && (
+        <button className="ghost small-btn" disabled={busy} title="Free the task so any member with access can claim it" onClick={() => run("reopen", "Reopen")}>
+          Reopen (free task)
+        </button>
       )}
     </div>
   );
@@ -633,7 +676,7 @@ function AuditView({ projectId }: { projectId: string }) {
             </thead>
             <tbody>
               {report.tasks.map((t) => (
-                <tr key={t.taskId} className={t.contentOk === false || t.deliverableOk === false || !t.statusOk ? "flag" : ""}>
+                <tr key={t.taskId} className={t.ok ? "" : "flag"}>
                   <td>{t.title}</td>
                   <td>{t.part}</td>
                   <td>{t.chainStatus}</td>

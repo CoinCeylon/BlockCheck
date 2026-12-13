@@ -122,3 +122,9 @@ button.link:hover { color: var(--accent); }
 .grantrow input.name { width: auto; }
 .grantrow.head span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .grantrow .parts { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* task actions */
+.btns { display: flex; gap: 6px; flex-wrap: wrap; }
+button.danger { background: var(--bad); }
+button.small-btn { font-size: 12px; padding: 4px 8px; align-self: flex-start; }
+.sentback { font-size: 12px; color: var(--warn); background: #3a2e14; border-radius: 6px; padding: 4px 7px; }
