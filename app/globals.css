@@ -128,3 +128,10 @@ button.link:hover { color: var(--accent); }
 button.danger { background: var(--bad); }
 button.small-btn { font-size: 12px; padding: 4px 8px; align-self: flex-start; }
 .sentback { font-size: 12px; color: var(--warn); background: #3a2e14; border-radius: 6px; padding: 4px 7px; }
+
+/* public audit page */
+.main.public { max-width: 1100px; margin: 0 auto; }
+.intro { margin-bottom: 14px; }
+.intro p { max-width: 760px; }
+a.pill { text-decoration: none; color: var(--text); }
+.share { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }

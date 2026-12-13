@@ -2,7 +2,7 @@
 // compares it to our database. It does not trust the app: an event written
 // to the chain by anyone, bypassing the app, is checked against the same rules.
 import { projectHash, readDb, sha256, taskHash } from "./db";
-import { blockfrost, pkhOf } from "./server";
+import { blockfrost, HttpError, pkhOf } from "./server";
 import { APP_TAG, METADATA_LABEL, partUnit, type ChainEvent, type TaskStatus } from "./shared";
 
 interface BfAmount {
@@ -79,6 +79,7 @@ export async function auditProject(projectId: string): Promise<AuditReport> {
   const db = readDb();
   const dbProject = db.projects.find((p) => p.id === projectId);
   const rows = await projectTxs(projectId);
+  if (!dbProject && rows.length === 0) throw new HttpError(404, "No TaskChain project with this id, in the database or on-chain.");
 
   // Fetch tx details (cached forever: confirmed txs never change).
   const details = await Promise.all(
