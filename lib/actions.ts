@@ -110,6 +110,16 @@ function clean(s: unknown, max: number, label: string): string {
 
 const MAX_BATCH = 10;
 
+/** Parts echoed back by the browser must look exactly like the ones prepare made (A, B, C… with short names). */
+function validParts(parts: unknown): Project["parts"] {
+  if (!Array.isArray(parts) || parts.length < 1 || parts.length > 8) throw new HttpError(400, "Bad draft.");
+  return parts.map((p, i) => {
+    const name = typeof p?.name === "string" ? p.name.trim() : "";
+    if (p?.id !== String.fromCharCode(65 + i) || !name || name.length > 40) throw new HttpError(400, "Bad draft.");
+    return { id: p.id, name };
+  });
+}
+
 /** Validate a list of new tasks and give them ids. */
 function newTasks(p: Pick<Project, "id" | "parts">, raw: ActionInput["tasks"]): Task[] {
   const list = (raw ?? []).filter((t) => t && typeof t.title === "string" && t.title.trim());
@@ -150,7 +160,20 @@ function checkDraftTasks(p: Pick<Project, "id" | "parts">, tasks: unknown, db: D
 
 const createdEvent = (t: Task) => ev({ ev: "created", p: t.projectId, part: t.partId, t: t.id, h: taskHash(t) });
 
-export async function runAction(input: ActionInput, s: Session): Promise<Prepared | { ok: true; txHash: string }> {
+// Commits run one at a time. Otherwise two members claiming the same task at the same
+// moment could both pass the "task is open" check before either is saved.
+let commitQueue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
+  const run = commitQueue.then(fn, fn);
+  commitQueue = run.catch(() => undefined);
+  return run;
+}
+
+export function runAction(input: ActionInput, s: Session): Promise<Prepared | { ok: true; txHash: string }> {
+  return input.step === "commit" ? oneAtATime(() => runActionNow(input, s)) : runActionNow(input, s);
+}
+
+async function runActionNow(input: ActionInput, s: Session): Promise<Prepared | { ok: true; txHash: string }> {
   const db = readDb();
   const commit = input.step === "commit";
 
@@ -181,12 +204,13 @@ export async function runAction(input: ActionInput, s: Session): Promise<Prepare
           coordinatorPkh: raw.coordinatorPkh,
           coordinatorAddress: s.address,
           policyId: raw.policyId,
-          parts: raw.parts,
+          parts: validParts(raw.parts),
           txHash: "",
           createdAt: String(raw.createdAt),
         };
         if (draft.coordinatorPkh !== s.pkh || draft.policyId !== policyFor(s.address))
           throw new HttpError(400, "Draft does not match your wallet.");
+        if (!/^[a-z0-9]{6}$/.test(draft.id)) throw new HttpError(400, "Bad draft.");
         if (db.projects.some((p) => p.id === draft.id)) throw new HttpError(409, "Project already exists.");
         tasks = checkDraftTasks(draft, raw.tasks ?? [], db);
       }

@@ -34,9 +34,11 @@ On a central board, one admin controls both who has access and what the history 
 Browser (Next.js + Mesh SDK + CIP-30 wallet)          Server (Next.js API routes)
   connect Lace/Eternl, sign login (signData)  ──▶  verify signature on every request
   action ──prepare──────────────────────────────▶  check role/token, return tx metadata
-  build tx (mint / metadata / spend token), sign, submit ──▶ Cardano preprod
-  ──commit (tx hash)─────────────────────────────▶  save to data/db.json
-                                                    Audit: read chain via Blockfrost,
+  build tx (mint / metadata / spend token), sign
+  ──commit (signed tx)───────────────────────────▶  check metadata + signer + token delivery,
+                                                    submit to Cardano preprod (Blockfrost),
+                                                    then save to data/db.json
+                                                    Audit (public, /audit/<id>): read chain,
                                                     replay rules, compare to db.json
 ```
 
@@ -44,7 +46,9 @@ On-chain metadata (label `6729`) for every event:
 ```json
 { "app": "taskchain", "v": 1, "ev": "claimed", "p": "<project>", "part": "A", "t": "<task>", "h": "<sha256 of task>" }
 ```
-Event types: `project`, `granted`, `revoked`, `created`, `claimed`, `completed`, `confirmed`.
+Event types: `project`, `granted`, `revoked`, `created`, `claimed`, `completed`, `confirmed`, `rejected`, `reopened`, `unclaimed`. One transaction can carry several events (for example a project and its first tasks).
+
+Only hashes and IDs go on-chain. Task text stays in the database (its SHA-256 is anchored), and member names are never written to the chain.
 
 The token policy is a Cardano native script: *"signed by the coordinator's key"*. Only the coordinator can mint access tokens, and the policy ID is unique to that coordinator.
 
@@ -70,9 +74,11 @@ Prerequisites: Node.js 20+, and the [Lace](https://www.lace.io) or [Eternl](http
    - Add tasks to both parts.
    - In **Access**, mint the Part A token to Member 1 and the Part B token to Member 2.
 2. **Member 1:** sees only Part A, with Part B locked. Claims a task, then marks it complete.
-3. **Coordinator:** confirms the task.
-4. **Audit tab:** shows the full on-chain history, "token held ✔" on the member events, and "Database matches the on-chain record".
-5. **Tamper:** edit a task title in `data/db.json`, then click Re-verify. The task shows as **TAMPERED**.
+3. **Coordinator:** rejects it with a reason (it goes back to Member 1), then confirms it after Member 1 completes it again.
+4. **Audit tab:** shows the full on-chain history, "token held ✔" on the member events, and "Database matches the on-chain record". Copy the **public link**: it opens the same audit with no wallet.
+5. **Tamper:** edit a task title or deliverable in `data/db.json`, then click Re-verify. The task shows as **TAMPERED**.
+
+Tip: after a member claims or completes, wait 30–60 s before that member's next action, while their part token confirms in the previous transaction.
 
 ## Roadmap
 - **Aiken validator** so the chain itself enforces claim, complete and confirm, not just the audit.

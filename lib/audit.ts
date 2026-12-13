@@ -110,7 +110,10 @@ export async function auditProject(projectId: string): Promise<AuditReport> {
       e.reason = reason;
     };
     const isCoord = coordinator !== undefined && signers.has(coordinator);
-    const unit = policy && m.part ? partUnit(policy, projectId, m.part) : "";
+    // For task events, the token that counts is the one for the task's own part (not whatever part the metadata claims).
+    const taskPart = m.t ? chainTasks.get(m.t)?.part : undefined;
+    const unitPart = taskPart ?? m.part;
+    const unit = policy && unitPart ? partUnit(policy, projectId, unitPart) : "";
     const spentToken = (pkh: string) =>
       !!unit && inputs.some((i) => pkhOf(i.address) === pkh && i.amount.some((a) => a.unit === unit && a.quantity !== "0"));
 
