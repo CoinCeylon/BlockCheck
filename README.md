@@ -2,6 +2,8 @@
 
 **UniHack 2026 · Team Jiqiren · Category: Business & Digital Services**
 
+🎬 **Demo video:** _link coming soon_
+
 TaskChain is a Kanban board for projects that several teams or organisations share. The project is split into **parts**. Each person can only see and work on the parts they were given access to. Every claim, completion and sign-off is recorded on Cardano, so anyone can check who did what.
 
 - **Access is a token.** The coordinator mints a *part-access token* (for example `TC.<project>.A`) to a member's wallet. The board shows a member only the parts whose token they hold.
@@ -22,6 +24,34 @@ On a central board, one admin controls both who has access and what the history 
 | Who claimed or completed this task? | Editable log | Transaction signed by that member's wallet, which also spends the part token as proof they held access |
 | Was the task changed afterwards? | Can't tell | The content hash on-chain no longer matches → **TAMPERED** |
 | What if someone bypasses the app? | They can | The audit applies the rules to the chain itself and rejects invalid events |
+
+## Live on Cardano Preprod
+Everything below is real and on the public Preprod testnet. Anyone can check it in a block explorer.
+
+**Token policy ID** (part-access tokens minted by our test coordinator):
+[`7033ed91a50d791765df80f23069d2d4dcc45b645af898fbef809809`](https://preprod.cardanoscan.io/tokenPolicy/7033ed91a50d791765df80f23069d2d4dcc45b645af898fbef809809)
+
+The task life cycle in test project `ggagpu`, with each step signed by the wallet that took it:
+
+| Step | Signed by | Transaction |
+|---|---|---|
+| Project and its first tasks created (one batched tx) | Coordinator | [`f0157bc7…de63f`](https://preprod.cardanoscan.io/transaction/f0157bc710271bb01f9a3f96975f0eadb280f9de0c284a311b5f9e5dcf3de63f) |
+| Part-access tokens minted to a member | Coordinator | [`2a0d0298…8a8d8`](https://preprod.cardanoscan.io/transaction/2a0d02981d7bece461574526784d9ec703f4d0c904cc01deb638b1679388a8d8) |
+| Task claimed (spends the part token as proof of access) | Member | [`45cc6640…bd13d`](https://preprod.cardanoscan.io/transaction/45cc6640ece9cb5e02a91bd1ab8d3382f5b7488876efe25d8ae9528993dbd13d) |
+| Task completed, with deliverable hash | Member | [`bbf9c86b…1d6ef`](https://preprod.cardanoscan.io/transaction/bbf9c86b9f2a1276bfa96111e8a8d5003e4e80f67b03aee659be13aefe01d6ef) |
+| Work confirmed | Coordinator | [`cc767512…5d370`](https://preprod.cardanoscan.io/transaction/cc7675127e906db821313c3d733f4633d2fd5da1848950046ee97677ea15d370) |
+| Completed work rejected with a reason | Coordinator | [`f0fed89d…58b7a`](https://preprod.cardanoscan.io/transaction/f0fed89dfaa0c7a4a2c6ab476cfeaf7fe88bd729f25cf116a24d3bfad1358b7a) |
+
+Open the **Metadata** tab of any transaction to see the TaskChain event (label `6729`). It holds only IDs and hashes, never names or task text.
+
+## Screenshots
+**Audit: the database matches the chain.** The history is rebuilt from Preprod alone. Every member action shows "token held ✔".
+
+![Audit page, all records verified](docs/screenshots/audit-verified.png)
+
+**Audit: one task title was quietly edited in the database.** Its hash no longer matches the one on-chain, so the audit flags it as **TAMPERED**.
+
+![Audit page flagging a tampered task](docs/screenshots/audit-tampered.png)
 
 ## How it's sustained
 - Free for education.
