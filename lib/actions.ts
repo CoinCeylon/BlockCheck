@@ -191,7 +191,7 @@ async function runActionNow(input: ActionInput, s: Session): Promise<Prepared | 
           coordinatorPkh: s.pkh,
           coordinatorAddress: s.address,
           policyId: policyFor(s.address),
-          parts: partNames.map((n, i) => ({ id: String.fromCharCode(65 + i), name: n.slice(0, 40) })),
+          parts: partNames.map((n, i) => ({ id: String.fromCharCode(65 + i), name: n.slice(0, 40).trim() })),
           txHash: "",
           createdAt: new Date().toISOString(),
         };
