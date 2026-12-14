@@ -1,4 +1,4 @@
-// Server-only helpers: wallet login check, address parsing, Blockfrost access.
+// Server-only helpers: wallet login check, address parsing, Demeter Cardano API access.
 import { checkSignature, deserializeAddress } from "@meshsdk/core";
 import { loginMessage } from "./shared";
 
@@ -51,19 +51,24 @@ export async function requireSession(req: Request): Promise<Session> {
   return { address, pkh: pkhOf(address) };
 }
 
-// ---------- Blockfrost ----------
+// ---------- Demeter (Blockfrost-compatible Cardano API) ----------
 
-const BF_URL = "https://cardano-preprod.blockfrost.io/api/v0";
+export const DEMETER_API_URL = process.env.DEMETER_API_URL || "https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0";
 const cache = new Map<string, unknown>(); // confirmed tx data never changes, so cache forever
 
-export async function blockfrost<T>(pathname: string, { cacheable = false } = {}): Promise<T | null> {
-  const key = process.env.BLOCKFROST_PROJECT_ID;
-  if (!key) throw new HttpError(500, "BLOCKFROST_PROJECT_ID is not set. Copy .env.example to .env.local.");
+export function getDemeterApiKey(): string {
+  const key = process.env.DEMETER_API_KEY;
+  if (!key) throw new HttpError(500, "DEMETER_API_KEY is not set. Copy .env.example to .env.local.");
+  return key;
+}
+
+export async function demeter<T>(pathname: string, { cacheable = false } = {}): Promise<T | null> {
+  const key = getDemeterApiKey();
   if (cacheable && cache.has(pathname)) return cache.get(pathname) as T;
 
-  const res = await fetch(BF_URL + pathname, { headers: { project_id: key }, cache: "no-store" });
+  const res = await fetch(DEMETER_API_URL + pathname, { headers: { "dmtr-api-key": key }, cache: "no-store" });
   if (res.status === 404) return null;
-  if (!res.ok) throw new HttpError(502, `Blockfrost ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new HttpError(502, `Demeter ${res.status}: ${await res.text()}`);
   const data = (await res.json()) as T;
   if (cacheable) cache.set(pathname, data);
   return data;
@@ -71,6 +76,6 @@ export async function blockfrost<T>(pathname: string, { cacheable = false } = {}
 
 /** Addresses that currently hold a token (unit = policyId + hex name). */
 export async function holdersOf(unit: string): Promise<string[]> {
-  const rows = await blockfrost<{ address: string; quantity: string }[]>(`/assets/${unit}/addresses`);
+  const rows = await demeter<{ address: string; quantity: string }[]>(`/assets/${unit}/addresses`);
   return (rows ?? []).filter((r) => r.quantity !== "0").map((r) => r.address);
 }

@@ -5,7 +5,7 @@ A step-by-step guide for teammates who have just cloned or pulled the repo. Setu
 You will need:
 - Node.js 20 or newer
 - Chrome, Brave or Edge
-- A free Blockfrost account
+- A free Demeter account
 - The Lace wallet extension
 
 ---
@@ -42,14 +42,13 @@ This takes a minute or two. Warnings are normal. Only lines that say `ERR!` are 
 node scripts/selftest.mjs
 ```
 
-## 4. Get a Blockfrost key
+## 4. Get a Demeter API key
 
-Blockfrost is the free service the app uses to read the Cardano blockchain.
+Demeter provides the free Blockfrost-compatible API the app uses to read and submit to the Cardano blockchain.
 
-1. Sign up at https://blockfrost.io.
-2. If a popup says **"Blockfrost is shutting down"**, click **I understand**. The Preprod network keeps working until 30 Dec 2026, which is after the hackathon.
-3. Click **+ Add project** → network: **Cardano preprod** (not mainnet, not preview) → create.
-4. Copy the **Project ID**. It starts with `preprod…`.
+1. Sign in at https://demeter.run (or https://console.demeter.run).
+2. Create a project (if you don't have one yet) and add a **Blockfrost** port targeting **Cardano preprod** (not mainnet, not preview).
+3. Open the port's management page and copy the **API key**.
 
 ## 5. Create your `.env.local` file
 
@@ -61,9 +60,9 @@ Mac or Linux:
 ```bash
 cp .env.example .env.local
 ```
-Open `.env.local` and replace the placeholder with your Project ID:
+Open `.env.local` and replace the placeholder with your Demeter API key:
 ```
-BLOCKFROST_PROJECT_ID=preprodYourKeyHere
+DEMETER_API_KEY=your_demeter_api_key_here
 ```
 > 🔒 This key is a secret. `.env.local` is already ignored by git. **Never commit it** and never paste it into chat or the docs.
 
@@ -131,7 +130,7 @@ Open **http://localhost:3000** → **Connect wallet** → **Lace** → **Authori
 | `npm` or `node` not recognised | Install Node.js LTS, then reopen the terminal |
 | Lace isn't in the connect list | Refresh the page after installing, and make sure the extension is enabled |
 | Network mismatch, or a transaction fails right away | Lace isn't on **Cardano → Preprod** (step 7) |
-| Blockfrost errors, or the audit shows nothing | Check `.env.local`: the key starts with `preprod`, has no spaces or quotes, and you **restarted** `npm run dev` after editing it |
+| Demeter API errors, or the audit shows nothing | Check `.env.local`: `DEMETER_API_KEY` is set with no spaces or quotes, targets a **Cardano preprod** Blockfrost port on Demeter, and you **restarted** `npm run dev` after editing it |
 | "Not enough funds" | Get tADA from the faucet or a teammate (step 8) |
 | Port 3000 already in use | Close the other terminal running the app, or use the URL Next.js prints (e.g. `:3001`) |
 | Wallet asks about "collateral" | Lace → Settings → Collateral → set it (locks 5 tADA) |

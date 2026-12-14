@@ -105,7 +105,7 @@ Exact role names and permission granularity (e.g., read-only vs. contributor vs.
 
 Refunds, timeouts, cancellation, disputes, and arbitration are unresolved. Do not imply that the contract can determine whether work is good. Candidate mechanisms for these are listed in [Section 9](#9-additional-blockchain-features-proposed).
 
-> **Cardano note (Proposed):** Cardano contracts do not emit events. In step 5, “contract events” would be read as transactions and UTxOs at the escrow script address, plus transaction metadata, queried via Blockfrost or Koios. See [Section 8](#8-smart-contract-and-payment-design-notes).
+> **Cardano note (Proposed):** Cardano contracts do not emit events. In step 5, “contract events” would be read as transactions and UTxOs at the escrow script address, plus transaction metadata, queried via Demeter (Blockfrost-compatible API) or Koios. See [Section 8](#8-smart-contract-and-payment-design-notes).
 
 ## 5. Viability and adoption (Proposed)
 
@@ -177,7 +177,7 @@ Avoid writing secrets or large/private content to a public ledger. Define which 
 > - **Frontend:** board grouped by project parts, wallet connect + sign-in, claim/complete/confirm actions, audit view. No payment state unless escrow is added later.
 > - **Application/API layer:** after wallet sign-in, checks which part-access tokens the wallet holds before returning part data or accepting actions. It must re-check on every request, not only in the UI.
 > - **Smart contracts / scripts:** a minting policy for part-access tokens (a native script requiring the coordinator's signature is enough for the MVP); an Aiken validator only if on-chain revocation or escrow is added.
-> - **Blockchain access/indexing:** Blockfrost/Koios to read token holdings, grant history, and progress-event metadata.
+> - **Blockchain access/indexing:** Demeter (Blockfrost-compatible API)/Koios to read token holdings, grant history, and progress-event metadata.
 
 ### On-chain / off-chain boundary (Proposed)
 
@@ -199,7 +199,7 @@ The audit view recomputes the hash of each task's current off-chain record and c
 
 ### Simplification for the hackathon (Proposed)
 
-If no team member has built an Express + PostgreSQL backend before, consider **Supabase** (hosted Postgres + auth + auto-generated API) to avoid writing a separate backend. The chain is queried directly from the frontend via Blockfrost/Koios.
+If no team member has built an Express + PostgreSQL backend before, consider **Supabase** (hosted Postgres + auth + auto-generated API) to avoid writing a separate backend. The chain is queried directly from the frontend via Demeter/Koios.
 
 ## 7. Proposed stack (unapproved options)
 
@@ -225,7 +225,7 @@ These are candidate technologies only; no stack, chain, wallet, or storage choic
 | Off-chain transaction building | Ethers.js | **Mesh SDK** (`@meshsdk/core`, `@meshsdk/react`) |
 | Wallet | MetaMask | **Lace** or **Eternl** (CIP-30 browser wallets) |
 | Network / funds | Sepolia, test ETH | **Cardano Preprod**, test ADA from the testnet faucet |
-| Chain data / indexing | Event listener | **Blockfrost** (free API key) or **Koios** |
+| Chain data / indexing | Event listener | **Demeter** (free Blockfrost-compatible API key) or **Koios** |
 | Frontend | React | React or Next.js (unchanged) |
 | Backend / database | Node/Express + PostgreSQL | Unchanged, or Supabase (see [Section 6](#simplification-for-the-hackathon-proposed)) |
 | Optional privacy layer | — | **Midnight** (Compact language, proof server, tNIGHT/DUST) — see [Section 10](#10-midnight-roadmap-proposed-future-work) |
@@ -259,7 +259,7 @@ The responsibilities above were written with Ethereum in mind. On Cardano they m
   - `Approve`: transaction is signed by `reviewer`, and an output pays at least `amount` to `payee`.
   - `Refund`: transaction is signed by `payer`, and the transaction's validity range starts after `deadline`.
 - **One-time release is guaranteed by the ledger:** a UTxO can be spent only once, so duplicate release is impossible by construction. **Reentrancy does not apply** to Cardano validators. Worth stating in the pitch.
-- **No events:** history is reconstructed from transactions at the script address and from transaction metadata (via Blockfrost/Koios).
+- **No events:** history is reconstructed from transactions at the script address and from transaction metadata (via Demeter/Koios).
 - **Underfunding:** the off-chain code should check that the locked value equals `amount` in the datum before showing a milestone as Funded.
 - **Minimum UTxO:** every output must hold a minimum amount of ADA (roughly 1–2 ADA); account for this when locking small test amounts.
 - **Fees:** each transaction costs a small fee (around 0.2 ADA) paid by whoever submits it. On Preprod this is test ADA.
@@ -269,7 +269,7 @@ The responsibilities above were written with Ethereum in mind. On Cardano they m
 
 1. **Part-based access control on Cardano (MVP-friendly):**
    - Each project part (or role tier) corresponds to a **Cardano native token** (e.g., `TASKCHAIN_PART_A`, `TASKCHAIN_COORDINATOR`) minted under a project policy ID.
-   - When a user connects their Lace/Eternl wallet, the app verifies token ownership via Blockfrost/Koios (plus a wallet sign-in challenge `signData` so a user cannot spoof someone else's address).
+   - When a user connects their Lace/Eternl wallet, the app verifies token ownership via Demeter/Koios (plus a wallet sign-in challenge `signData` so a user cannot spoof someone else's address).
    - The UI and API only expose parts and actions (claim, complete, confirm) matching the verified tokens held in that wallet.
    - *Optional enhancement:* Use an **Aiken** validator or **CIP-68** reference token so a Coordinator can revoke or update part access on-chain.
 
@@ -391,7 +391,7 @@ Given the 14 December deadline, ranked by value to the core concept and demo:
 
 | Tier | Scope |
 |---|---|
-| **Must have** | Kanban board organized by **project parts**; wallet connect + sign-in; **part/role access control** backed by Cardano access tokens (or Midnight proofs); **claim → complete → coordinator confirm** workflow; progress events written to Preprod metadata; **audit view** reading from Blockfrost/Koios with ✅/❌ tamper detection |
+| **Must have** | Kanban board organized by **project parts**; wallet connect + sign-in; **part/role access control** backed by Cardano access tokens (or Midnight proofs); **claim → complete → coordinator confirm** workflow; progress events written to Preprod metadata; **audit view** reading from Demeter/Koios with ✅/❌ tamper detection |
 | **Should have** | On-chain coordinator token minting/granting UI; F1 deliverable hash notarization |
 | **Could have** | Aiken validator for on-chain access revocation or optional escrow; Midnight Compact private access proof; F2 reputation tokens |
 | **Pitch only** | F4–F9, full Midnight privacy suite |
@@ -431,7 +431,7 @@ Today is 9 December; submission closes 14 December 12:00 noon. Assign names when
 
 | Date | Goal |
 |---|---|
-| 9–10 Dec | Confirm primary user, token design ([Section 8](#access-token-design-details-proposed)), and which events go on-chain; set up repo, Apache 2.0 license, `.gitignore`; create **three Preprod wallets** (Coordinator, Member A, Member B) and fund them with test ADA; get Blockfrost key; scaffold frontend with Mesh |
+| 9–10 Dec | Confirm primary user, token design ([Section 8](#access-token-design-details-proposed)), and which events go on-chain; set up repo, Apache 2.0 license, `.gitignore`; create **three Preprod wallets** (Coordinator, Member A, Member B) and fund them with test ADA; get Demeter API key; scaffold frontend with Mesh |
 | 10–11 Dec | Board UI grouped by parts + database; wallet connect + `signData` sign-in; coordinator mints part tokens (A1) and grants them with `granted` metadata |
 | 11–12 Dec | Token-gated views and actions; claim → complete → confirm flow with on-chain events (A2); audit view with hash tamper detection and authorization check (A3) |
 | 12–13 Dec | Stretch: revoke log (A4), deliverable notarization (A7), or reputation tokens (A8); bug fixing; start README |
@@ -442,7 +442,7 @@ Today is 9 December; submission closes 14 December 12:00 noon. Assign names when
 |---|---|
 | Frontend board + UI (parts, columns, locked parts) | _TBD_ |
 | Wallet sign-in + part-access tokens (Mesh minting, grants, token-gated checks) | _TBD_ |
-| Progress events + audit view (metadata transactions, Blockfrost/Koios queries, hash and authorization checks) | _TBD_ |
+| Progress events + audit view (metadata transactions, Demeter/Koios queries, hash and authorization checks) | _TBD_ |
 | Database / backend (task records, server-side access checks) | _TBD_ |
 | README, viability research, pitch, demo video | _TBD_ |
 | *(Optional)* Midnight private access proof or Aiken revocation validator | _TBD_ |
@@ -482,7 +482,7 @@ Today is 9 December; submission closes 14 December 12:00 noon. Assign names when
 - **Q5:** Lace or Eternl via Mesh SDK proposed; app login could be “connect wallet” for the MVP.
 - **Q7, Q8:** candidate mechanisms F3, F6, F7, F8 in [Section 9](#9-additional-blockchain-features-proposed).
 - **Q9:** test ADA on Preprod; each transaction's submitter pays its own fee ([Section 8](#cardano-eutxo-design-notes-proposed)).
-- **Q10:** Blockfrost/Koios queries of metadata and script-address UTxOs; no Ethereum-style events on Cardano.
+- **Q10:** Demeter/Koios queries of metadata and script-address UTxOs; no Ethereum-style events on Cardano.
 - **Q12:** hash comparison approach in [Section 6](#tamper-detection-proposed); only hashes and IDs go on-chain.
 - **Q6, Q11:** still open.
 
@@ -519,7 +519,7 @@ Additional risks (added 2026-12-09):
 - **Team unfamiliar with Cardano:** start with metadata transactions (no contract), then add Aiken only if time allows.
 - **Testnet or API outage during recording:** record the demo early; keep Preprod explorer links and screenshots as backup.
 - **Slow confirmations in the demo (~20 s per transaction):** show a pending state in the UI and trim waits in the video edit.
-- **Secrets leaking to the public repo:** `.gitignore` from the first commit; use environment variables for the Blockfrost key.
+- **Secrets leaking to the public repo:** `.gitignore` from the first commit; use environment variables for the Demeter API key.
 
 Access-control risks (added 2026-12-09, after scope change). The payment-related risks above (stuck funds, volatility, regulation) apply only if escrow returns to scope.
 

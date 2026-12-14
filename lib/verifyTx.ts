@@ -3,7 +3,7 @@
 // server, which checks it carries exactly the event(s) the server prepared, is signed
 // by the logged-in wallet, and (for mints) delivers the tokens, then submits it.
 import { Ed25519PublicKey, Transaction } from "@meshsdk/core-cst";
-import { HttpError, pkhOf } from "./server";
+import { DEMETER_API_URL, getDemeterApiKey, HttpError, pkhOf } from "./server";
 import { METADATA_LABEL, type ChainEvent } from "./shared";
 
 /** Convert Cardano metadata (Maps, bigints, bytes) into plain JSON values. */
@@ -68,13 +68,12 @@ export function verifySignedTx(signedTx: unknown, expect: Expect): string {
   return tx.getId();
 }
 
-/** Submit through Blockfrost. Returns the tx hash. */
+/** Submit through Demeter. Returns the tx hash. */
 export async function submitTx(signedTx: string): Promise<string> {
-  const key = process.env.BLOCKFROST_PROJECT_ID;
-  if (!key) throw new HttpError(500, "BLOCKFROST_PROJECT_ID is not set.");
-  const res = await fetch("https://cardano-preprod.blockfrost.io/api/v0/tx/submit", {
+  const key = getDemeterApiKey();
+  const res = await fetch(`${DEMETER_API_URL}/tx/submit`, {
     method: "POST",
-    headers: { project_id: key, "Content-Type": "application/cbor" },
+    headers: { "dmtr-api-key": key, "Content-Type": "application/cbor" },
     body: Buffer.from(signedTx, "hex"),
   });
   const text = await res.text();
