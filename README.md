@@ -82,6 +82,8 @@ Only hashes and IDs go on-chain. Task text stays in the database (its SHA-256 is
 
 The token policy is a Cardano native script: *"signed by the coordinator's key"*. Only the coordinator can mint access tokens, and the policy ID is unique to that coordinator.
 
+## [Setup Guide](TaskChain_SETUP_GUIDE.md) 
+
 ## Run it locally
 Prerequisites: Node.js 20+, and the [Lace](https://www.lace.io) or [Eternl](https://eternl.io) browser wallet **set to the Preprod network**.
 
