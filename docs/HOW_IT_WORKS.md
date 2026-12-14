@@ -19,7 +19,7 @@ Read this once, top to bottom. It's enough to explain any part of the app to a j
 4. `act()` sends `step:"commit"` with the tx hash. The server re-checks and saves it in `data/db.json`.
 
 ## The audit (`lib/audit.ts`), our main "why blockchain" answer
-1. Fetch every transaction with metadata label `6729` from Blockfrost and keep this project's events.
+1. Fetch every transaction with metadata label `6729` from Demeter and keep this project's events.
 2. Replay them in block order, applying the rules:
    - `project` must be signed by the coordinator it names.
    - `granted` / `revoked` / `created` / `confirmed` must be signed by the coordinator.
@@ -41,7 +41,7 @@ Read this once, top to bottom. It's enough to explain any part of the app to a j
 | `lib/actions.ts` | Server: rules for every action (prepare/commit) |
 | `lib/access.ts` | Server: who can see which part (grant + token on-chain) |
 | `lib/audit.ts` | Server: rebuild history from chain, verify, compare to DB |
-| `lib/server.ts` | Server: login check, Blockfrost calls |
+| `lib/server.ts` | Server: login check, Demeter chain API calls |
 | `lib/db.ts` | JSON-file database + task hashing |
 | `app/api/**` | HTTP routes |
 | `components/App.tsx` | The whole UI |

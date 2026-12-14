@@ -2,16 +2,16 @@
 // compares it to our database. It does not trust the app: an event written
 // to the chain by anyone, bypassing the app, is checked against the same rules.
 import { projectHash, readDb, sha256, taskHash } from "./db";
-import { blockfrost, pkhOf } from "./server";
+import { demeter, pkhOf } from "./server";
 import { APP_TAG, METADATA_LABEL, partUnit, type ChainEvent, type TaskStatus } from "./shared";
 
-interface BfAmount {
+interface ChainAmount {
   unit: string;
   quantity: string;
 }
-interface BfUtxos {
-  inputs: { address: string; amount: BfAmount[]; reference?: boolean; collateral?: boolean }[];
-  outputs: { address: string; amount: BfAmount[] }[];
+interface ChainUtxos {
+  inputs: { address: string; amount: ChainAmount[]; reference?: boolean; collateral?: boolean }[];
+  outputs: { address: string; amount: ChainAmount[] }[];
 }
 
 export interface AuditEvent {
@@ -57,7 +57,7 @@ export interface AuditReport {
 async function projectTxs(projectId: string) {
   const rows: { tx_hash: string; json_metadata: ChainEvent | ChainEvent[] }[] = [];
   for (let page = 1; page < 50; page++) {
-    const batch = await blockfrost<{ tx_hash: string; json_metadata: ChainEvent | ChainEvent[] }[]>(
+    const batch = await demeter<{ tx_hash: string; json_metadata: ChainEvent | ChainEvent[] }[]>(
       `/metadata/txs/labels/${METADATA_LABEL}?count=100&page=${page}&order=asc`,
     );
     if (!batch || batch.length === 0) break;
@@ -83,8 +83,8 @@ export async function auditProject(projectId: string): Promise<AuditReport> {
   const details = await Promise.all(
     rows.map(async (r) => {
       const [tx, utxos] = await Promise.all([
-        blockfrost<{ block_time: number; block_height: number; index: number }>(`/txs/${r.tx_hash}`, { cacheable: true }),
-        blockfrost<BfUtxos>(`/txs/${r.tx_hash}/utxos`, { cacheable: true }),
+        demeter<{ block_time: number; block_height: number; index: number }>(`/txs/${r.tx_hash}`, { cacheable: true }),
+        demeter<ChainUtxos>(`/txs/${r.tx_hash}/utxos`, { cacheable: true }),
       ]);
       return { ...r, tx: tx!, utxos: utxos! };
     }),

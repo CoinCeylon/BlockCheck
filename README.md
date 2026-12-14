@@ -36,7 +36,7 @@ Browser (Next.js + Mesh SDK + CIP-30 wallet)          Server (Next.js API routes
   action ──prepare──────────────────────────────▶  check role/token, return tx metadata
   build tx (mint / metadata / spend token), sign, submit ──▶ Cardano preprod
   ──commit (tx hash)─────────────────────────────▶  save to data/db.json
-                                                    Audit: read chain via Blockfrost,
+                                                    Audit: read chain via Demeter,
                                                     replay rules, compare to db.json
 ```
 
@@ -49,14 +49,16 @@ Event types: `project`, `granted`, `revoked`, `created`, `claimed`, `completed`,
 The token policy is a Cardano native script: *"signed by the coordinator's key"*. Only the coordinator can mint access tokens, and the policy ID is unique to that coordinator.
 
 ## Run it locally
+For a full step-by-step walkthrough (including Demeter setup and wallet configuration), see [TaskChain_SETUP_GUIDE.md](TaskChain_SETUP_GUIDE.md).
+
 Prerequisites: Node.js 20+, and the [Lace](https://www.lace.io) or [Eternl](https://eternl.io) browser wallet **set to the Preprod network**.
 
 1. Get free test ADA from the [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet) (choose Preprod) for each wallet you'll use.
-2. Create a free [Blockfrost](https://blockfrost.io) project on **Cardano preprod**.
+2. Create a free [Demeter](https://demeter.run) project and enable a **Blockfrost RYO** port on **Cardano preprod**.
 3. Set up and start the app:
    ```bash
    npm install
-   cp .env.example .env.local      # then paste your Blockfrost project id
+   cp .env.example .env.local      # then paste your Demeter API key
    npm run dev                     # http://localhost:3000
    ```
 4. Optional offline check (no wallet or network needed):
@@ -80,7 +82,7 @@ Prerequisites: Node.js 20+, and the [Lace](https://www.lace.io) or [Eternl](http
 - Multi-signature coordinators (M-of-N organisations), access expiry, and on-chain reputation tokens for completed work.
 
 ## Tech
-Next.js 15 · React 19 · TypeScript · [Mesh SDK](https://meshjs.dev) 1.9 · Cardano Preprod · Blockfrost · CIP-30 wallets.
+Next.js 15 · React 19 · TypeScript · [Mesh SDK](https://meshjs.dev) 1.9 · Cardano Preprod · Demeter · CIP-30 wallets.
 
 ## License
 [Apache 2.0](LICENSE)

@@ -45,7 +45,7 @@ export interface TxPlan {
  * - withToken: member spends their part token and sends it straight back to themselves,
  *              which proves on-chain that they held it when they acted
  */
-// UTxOs our own recent txs spent. Wallets (and Blockfrost) may still list them
+// UTxOs our own recent txs spent. Wallets (and Demeter) may still list them
 // until the tx confirms, and reusing one makes the node reject the tx ("All inputs are spent").
 const recentlySpent = new Map<string, number>(); // "txHash#index" -> time spent
 const ref = (u: { input: { txHash: string; outputIndex: number } }) => `${u.input.txHash}#${u.input.outputIndex}`;
